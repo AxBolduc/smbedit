@@ -6,6 +6,16 @@ and a desktop GUI built with [Rune](https://github.com/anomalyco/rune) and `rune
 
 Not affiliated with Metalhead Software. **Close the game before saving, and keep backups.**
 
+![Imageset editor showing the team logos with region overlays](docs/screenshots/imageset.png)
+
+## Screenshots
+
+| Database | UI layout (XML) |
+| --- | --- |
+| ![Database table browser](docs/screenshots/database.png) | ![CEGUI layout in the XML editor](docs/screenshots/layout-xml.png) |
+| **Structure inspector** | **Sound bank** |
+| ![Cluster structure inspector](docs/screenshots/structure.png) | ![FSB5 sound bank listing](docs/screenshots/sound-bank.png) |
+
 ## Features
 
 - **Database**: browse, filter and sort every table in `bigfly.sqlite` (packed `.mt` or plain
