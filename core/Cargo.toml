@@ -1,0 +1,24 @@
+[package]
+name = "smbedit-core"
+description = "PhyreEngine (.mt) cluster reader/writer and asset codecs for Super Mega Baseball: Extra Innings"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "tga", "jpeg", "bmp", "webp"] }
+texpresso = { version = "2", features = ["rayon"] }
+rusqlite = { version = "0.32", features = ["bundled", "backup"] }
+regex = "1"
+roxmltree = "0.20"
+tempfile = "3"
+thiserror = "2"
+dunce = "1"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.52"
+
+[dev-dependencies]
+rand = "0.8"
+image = { version = "0.25", default-features = false, features = ["png"] }
+rusqlite = { version = "0.32", features = ["bundled"] }

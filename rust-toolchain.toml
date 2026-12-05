@@ -1,0 +1,4 @@
+[toolchain]
+# Rune requires this toolchain (see its rust-toolchain.toml).
+channel = "1.99.1"
+components = ["clippy", "rustfmt"]

@@ -1,0 +1,33 @@
+[workspace]
+resolver = "3"
+members = ["core", "app"]
+default-members = ["core", "app"]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+smbedit-core = { path = "core" }
+# Rune is pre-release: pin one `dev` rev and keep every patch below on the same URL + rev.
+rune = { git = "https://github.com/anomalyco/rune", rev = "7e158f0a5db3a7845d274c82d29d51c23104c0e1", features = ["native-file-dialog"] }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "7e158f0a5db3a7845d274c82d29d51c23104c0e1" }
+
+[patch.crates-io]
+winit = { git = "https://github.com/anomalyco/rune", rev = "7e158f0a5db3a7845d274c82d29d51c23104c0e1" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "7e158f0a5db3a7845d274c82d29d51c23104c0e1" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "7e158f0a5db3a7845d274c82d29d51c23104c0e1" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "7e158f0a5db3a7845d274c82d29d51c23104c0e1" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "7e158f0a5db3a7845d274c82d29d51c23104c0e1" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "7e158f0a5db3a7845d274c82d29d51c23104c0e1" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "7e158f0a5db3a7845d274c82d29d51c23104c0e1" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "7e158f0a5db3a7845d274c82d29d51c23104c0e1" }
+accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "7e158f0a5db3a7845d274c82d29d51c23104c0e1" }
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+codegen-units = 4

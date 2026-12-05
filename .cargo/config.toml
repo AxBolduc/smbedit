@@ -1,0 +1,6 @@
+# Rune links with rustc's bundled rust-lld on Windows MSVC (no extra installs).
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld"
+
+[net]
+git-fetch-with-cli = true

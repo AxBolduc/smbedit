@@ -1,0 +1,6 @@
+/target
+# never commit game data
+*.mt
+*.fsb
+*.sqlite
+*.dds

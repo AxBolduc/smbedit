@@ -1,0 +1,28 @@
+[package]
+name = "smbedit"
+description = "SMB Asset Editor: unofficial asset editor for Super Mega Baseball: Extra Innings"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "smbedit"
+path = "src/main.rs"
+
+[[bin]]
+name = "smbedit-gui"
+path = "src/gui_main.rs"
+
+[dependencies]
+smbedit-core = { workspace = true }
+rune = { workspace = true }
+rune-kit = { workspace = true }
+clap = { version = "4", features = ["derive"] }
+image = { version = "0.25", default-features = false, features = ["png", "tga", "jpeg", "bmp", "webp"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+
+[dev-dependencies]
+tempfile = "3"
