@@ -71,7 +71,7 @@ The editor finds the game in this order:
 Headless snapshots, useful for checking the UI (debug builds):
 
 ```sh
-target/debug/smbedit --scene logos --snap logos.png   # scenes: logos layout database audio structure about
+target/debug/smbedit --scene logos --snap logos.png   # scenes: logos layout database audio model stadium structure about
 ```
 
 ## Command line

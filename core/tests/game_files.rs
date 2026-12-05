@@ -170,3 +170,30 @@ fn fsb_listing() {
         assert_eq!(offsets, sorted, "{bank}");
     }
 }
+
+#[test]
+fn every_static_model_decodes() {
+    use smbedit_core::assets::model::Model;
+    use smbedit_core::phyre::fixups::Fixups;
+    let Some(root) = game_root() else { return };
+    let mut models = 0;
+    for path in all_mt_files(&root) {
+        let name = path.to_string_lossy().to_string();
+        // Animation-only scenes use fixup encodings not decoded yet.
+        if !name.ends_with(".DAE.mt") || name.contains("_Anims") || name.contains("Crowd_Animation") {
+            continue;
+        }
+        let c = Cluster::load(&path).unwrap();
+        Fixups::parse(&c).unwrap_or_else(|e| panic!("{name}: {e}"));
+        if !Model::is_model(&c) {
+            continue;
+        }
+        let m = Model::parse(&c).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert!(m.triangle_count() > 0, "{name}: no triangles");
+        for p in &m.parts {
+            assert!(p.indices.iter().all(|&i| (i as usize) < p.positions.len()), "{name}: index out of range");
+        }
+        models += 1;
+    }
+    assert!(models > 150, "only {models} models decoded");
+}

@@ -6,10 +6,12 @@ mod browser;
 mod db_view;
 mod editor;
 mod modal;
+mod model_view;
 mod settings;
 mod structure_view;
 mod text_view;
 mod texture_view;
+mod viewport;
 
 use std::path::PathBuf;
 
@@ -151,7 +153,8 @@ const WELCOME: &[(&str, &str)] = &[
     ("GUI / Imagesets", "team logos and UI art, with per-region replacement."),
     ("Textures", "export to PNG/DDS, replace from PNG/TGA/DDS (DXT1/3/5, RGBA8)."),
     ("GUI / Layouts, Fonts, Schemes", "CEGUI XML, edited as text."),
-    ("Models, Levels, Shaders", "inspect structure (editing not supported yet)."),
+    ("Models", "3D viewer with textures and lightmaps (orbit, pan, zoom)."),
+    ("Levels, Shaders", "inspect structure (editing not supported yet)."),
 ];
 
 fn welcome(k: &Kit) -> El {
@@ -232,6 +235,8 @@ const SCENES: &[(&str, fn(&mut State))] = &[
         actions::about(s);
     }),
     ("audio", |s| scene_open(s, "D3D11/bigfly/media/audio/UmpireCalls.fsb")),
+    ("model", |s| scene_open(s, "D3D11/bigfly/media/characters/export/bodies/Bodies_Male1.DAE.mt")),
+    ("stadium", |s| scene_open(s, "D3D11/bigfly/media/scenes/export/Stadium01/Stadium01.DAE.mt")),
     ("structure", |s| {
         scene_open(s, "D3D11/bigfly/media/gui/layouts/Ads_Jumbotron_BostonCrab.layout.mt");
         if let Some(ed) = &mut s.editor {
@@ -244,7 +249,7 @@ const SCENES: &[(&str, fn(&mut State))] = &[
 pub fn run(game: Option<PathBuf>, rune_args: Vec<String>) {
     let headless = rune_args.iter().any(|a| a.starts_with("--snap") || a.starts_with("--tree") || a.starts_with("--script"));
     let spec = AppSpec { min_size: Some((900.0, 600.0)), scenes: SCENES, ..AppSpec::new(APP_NAME, (1400.0, 860.0), State::blank, view) };
-    let mut app = App::new(spec).args(rune_args).on_close_request(close_request);
+    let mut app = App::new(spec).args(rune_args).on_close_request(close_request).compositor(viewport::ModelCompositor::default());
     for item in actions::menu_items() {
         app = app.menu_item(item);
     }

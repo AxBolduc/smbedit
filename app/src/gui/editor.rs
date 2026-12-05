@@ -13,6 +13,7 @@ use smbedit_core::{Error, Result};
 
 use super::State;
 use super::db_view::DbView;
+use super::model_view::ModelView;
 use super::structure_view::StructureView;
 use super::text_view::{BinDoc, TextDoc};
 use super::texture_view::TextureView;
@@ -25,6 +26,7 @@ pub enum Tab {
     Binary(usize),
     Structure,
     Sounds,
+    Model,
 }
 
 pub struct AssetEditor {
@@ -37,6 +39,7 @@ pub struct AssetEditor {
     pub binaries: Vec<BinDoc>,
     pub structure: Option<StructureView>,
     pub audio: Option<(FsbBank, rune_kit::TableState, Vec<usize>)>,
+    pub model: Option<ModelView>,
     pub tabs: Vec<Tab>,
     pub current_tab: usize,
     pub notes: Vec<String>,
@@ -53,6 +56,7 @@ impl AssetEditor {
             binaries: Vec::new(),
             structure: None,
             audio: None,
+            model: None,
             tabs: Vec::new(),
             current_tab: 0,
             notes: Vec::new(),
@@ -81,6 +85,15 @@ impl AssetEditor {
                 "This is the game's default database. The game also keeps a working copy (bigfly.sqlite) next to it - you may need to edit that one as well."
                     .into(),
             );
+        }
+        if smbedit_core::assets::model::Model::is_model(&pkg.cluster) {
+            match ModelView::new(path, &pkg.cluster) {
+                Ok(m) => {
+                    ed.model = Some(m);
+                    ed.tabs.push(Tab::Model);
+                }
+                Err(e) => ed.notes.push(format!("Model could not be decoded: {e}")),
+            }
         }
         let mut texture = None;
         if Texture::is_texture(&pkg.cluster) {
@@ -117,7 +130,7 @@ impl AssetEditor {
         }
         ed.structure = Some(StructureView::new(&pkg.cluster, pkg.model.as_ref()));
         ed.tabs.push(Tab::Structure);
-        if pkg.model.is_none() && ed.texture.is_none() {
+        if pkg.model.is_none() && ed.texture.is_none() && ed.model.is_none() {
             ed.notes.push(
                 "This file type can be inspected but not edited yet (its internal layout is only partly decoded). See docs/FORMAT.md."
                     .into(),
@@ -135,6 +148,7 @@ impl AssetEditor {
             Tab::Binary(i) => format!("{}{}", self.binaries[i].title, if self.binaries[i].dirty { " •" } else { "" }),
             Tab::Structure => "Structure".into(),
             Tab::Sounds => "Sounds".into(),
+            Tab::Model => "Model".into(),
         }
     }
 
@@ -212,5 +226,6 @@ pub fn tab_view(s: &State, ed: &AssetEditor, tab: Tab, k: &Kit, cx: &mut Cx<Stat
         Tab::Binary(i) => super::text_view::binary_view(&ed.binaries[i], i, ed, k),
         Tab::Structure => super::structure_view::view(s, k),
         Tab::Sounds => super::audio_view::view(s, k),
+        Tab::Model => super::model_view::view(s, k, cx),
     }
 }

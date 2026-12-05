@@ -117,19 +117,95 @@ byte arrays it equals the array size. With these rules, the editor re-lays-out a
 arrays region after a blob grows or shrinks. It only allows that when re-encoding
 the untouched file reproduces it byte for byte.
 
-Models, levels and skeletal animation use richer encodings (headers other than
-0x00/0x08, delta-coded object indices). Decoding those is the main open task.
+The editor only *re-encodes* this simple form (headers 0x00/0x08, every object present).
+Decoding uses the general grammar below.
 
-### Pointer and pointer-array fixups (not decoded)
+### Fixup stream grammar (pointer, pointer-array and array fixups)
 
-These look like `[header][memberCode][targets…]`, where targets are small indices
-(objects or user fixups) rather than byte offsets. Their offsets into the arrays
-region appear to be relative. That is why resizing arrays leaves them unchanged.
+All three streams (decoded in `core/src/phyre/fixups.rs`) share one grammar. For each
+instance list in turn, groups follow until that list's count for the stream is reached:
+
+```
+u8      header        low 3 bits = presence mode, other bits are stream specific
+LEB128  member        even: global data-member index << 1 (the schema's members flattened in
+                      class order); odd: (byte offset of the placeholder << 1) | 1
+[...]                 pointer fixups with SHARED_LIST: LEB target list
+presence              which objects carry the member:
+                        0  all objects
+                        1  runs that share one entry: u8 kind, entry, objects (kind 2/5 =
+                           count + indices, 3 = all but listed, 4 = bitmask, 6 = start,
+                           stride, count), repeated until every object is covered
+                        2  count, object indices; then one entry each
+                        3  count, indices of objects *without* it; entries for the rest
+                        4  bitmask (ceil(n/8) bytes, LSB first); entries for set bits
+                        5  count, then (LEB object, entry) pairs; object omitted if n == 1
+                        6  start, stride, count; one entry each
+entries               stream specific, see below
+```
+
+Object indices inside presence lists are one byte when the list has at most 256
+objects, LEB128 otherwise. Mode 5 always uses LEB128.
+
+**Array fixups.** Header bit 0x08 marks NUL-terminated strings, where the entry is
+`LEB offset` into the list's arrays region. Otherwise it is `LEB element count, LEB offset`.
+
+**Pointer-array fixups** (arrays of pointers, `PArray<T*>`, `PSharray<T*>` with count > 1).
+The entry is `LEB pointer count, LEB offset`.
+
+**Pointer fixups.** Each resolved pointer counts as one fixup.
+
+| header bit | meaning |
+|---|---|
+| 0x08 SINGLE | one pointer, no element count |
+| 0x10 TARGETS_LIST | target is an instance-list object, otherwise a user fixup (1-based) |
+| 0x20 SHARED_LIST | the target list follows the member, once for the group |
+| 0x40 OBJECT_START | points at the start of the object, otherwise a byte offset follows |
+
+Entry: `LEB index`, `[LEB list]` unless shared, `[LEB offset]` unless OBJECT_START,
+`[LEB count]` unless SINGLE (a run of objects, e.g. `PArray<PMatrix4>`). For a member
+listed in the pointer-array stream, an element index follows instead of the count.
+
+All shipped files decode with every byte accounted for, except shaders (`*.fx`), some GUI
+animation sets and animation-only scenes (`*_Anims.DAE.mt`), which use a few more modes
+(presence 7, user pointers without OBJECT_START).
 
 ### User fixups
 
 Named references resolved at load time, e.g. `PTexture2D` (type `PClassDescriptor`)
 and texture formats `DXT1`/`DXT3`/`DXT5`/`RGBA8`/`ARGB8` (type `PTextureFormatBase`).
+
+## Models (`*.DAE.mt`)
+
+Decoded by `core/src/assets/model.rs`. Exports are Z-up (3ds Max → Collada).
+
+* `PMeshInstance` → `m_mesh` (`PMesh`) and `m_localToWorldMatrix` (`PWorldMatrix`).
+  Placement comes from the `PNode` tree: `m_localMatrix` is a column-major 4×4 at 0x04,
+  `m_parent` is at 0x01, and `m_name` is a string at 0x44. The node whose `m_worldMatrix` points
+  at the same `PWorldMatrix` owns the instance. The stored world matrices are runtime garbage.
+* `PMesh` → `m_meshSegments` (0x04, run of `PMeshSegment`) and `m_defaultMaterials` at 0x1E
+  (`PSharray<PMaterial*>`: u32 count, then a single pointer at 0x22 when count = 1, a pointer
+  array otherwise). Skinned meshes also carry skeleton matrices, bounds, names and parents.
+* `PMeshSegment` has u32 `materialIndex` at 0x00, `primitiveType` at 0x0D (always 2 = triangle
+  list), and `m_vertexData` at 0x15 (run of `PDataBlock`). Its inline index block starts at 0x16:
+  +0x08 element count, +0x0C type (12 = u16), +0x13 byte offset in the index buffer,
+  +0x17 byte size.
+* `PDataBlock` has stride at 0x00, element count at 0x04, `m_streams` at 0x0C (one `PVertexStream`),
+  byte offset in the vertex buffer at 0x13 and size at 0x17. Each block holds **one** stream,
+  non-interleaved.
+* `PVertexStream` has its offset at 0x00, `m_renderDataType` at 0x04 (user fixup with the
+  semantic: `Vertex`, `Normal`, `ST`, `Color`, `Tangent`, `Binormal`, `SkinnableVertex`,
+  `SkinnableNormal`, `SkinWeights`, `SkinIndices`), type at 0x05 (2 = float, 3 = float4 weights,
+  0x13 = u8×4 indices) and set at 0x06. Positions, normals, colours and UVs are all float3.
+  `ST` set 1 is the texture UV (V up), and set 2 is usually the lightmap UV.
+* GPU data is the index buffer (`m_indexBufferSize`) followed by the vertex buffer.
+* `PMaterial` → `m_effectVariant` (an import) and `m_parameterBuffer`. A `PParameterBuffer`
+  object is a 32-byte header plus the effect's parameter block. The layout comes from the
+  `PShaderParameterDefinition`s it points at (0x14), each with its name as a string at 0x04 and
+  `m_bufferLoc.m_offset` relative to the object. Values such as `MaterialColour` (float4) sit
+  inline. A texture parameter (type 66, e.g. `TextureSampler`, `LightMapSampler`) holds its
+  texture at offset + 16 as a type-17 user fixup, whose value is a **big-endian u16, 0-based
+  index into the `PAssetReferenceImport` list**. That import's `m_id` is the texture path.
+* `PAssetReference.m_id` (`file.DAE#Name`) names materials, meshes and nodes.
 
 ## Textures (`PTexture2D`, 22 packed bytes)
 

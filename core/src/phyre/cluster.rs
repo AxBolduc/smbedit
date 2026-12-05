@@ -11,7 +11,7 @@
 //! user fixup table          3 x u32 per entry (type id, size, offset)
 //! header class instances    4 bytes each   (unused by this game)
 //! header class children     16 bytes each  (unused by this game)
-//! pointer-array fixups      compact encoded streams, see arrays.rs
+//! pointer-array fixups      compact encoded streams, see fixups.rs (and arrays.rs)
 //! pointer fixups
 //! array fixups
 //! GPU data                  texture mips / vertex + index buffers
