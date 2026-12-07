@@ -6,12 +6,13 @@ use rune::{Cx, El};
 use rune_kit::Kit;
 use smbedit_core::assets::database::GameDatabase;
 use smbedit_core::assets::documents::{DocKind, Package};
-use smbedit_core::assets::fsb::{FsbBank, read_fsb5};
+use smbedit_core::assets::fsb::read_fsb5;
 use smbedit_core::assets::texture::Texture;
 use smbedit_core::assets::xml;
 use smbedit_core::{Error, Result};
 
 use super::State;
+use super::audio_view::AudioView;
 use super::db_view::DbView;
 use super::model_view::ModelView;
 use super::structure_view::StructureView;
@@ -38,7 +39,7 @@ pub struct AssetEditor {
     pub texts: Vec<TextDoc>,
     pub binaries: Vec<BinDoc>,
     pub structure: Option<StructureView>,
-    pub audio: Option<(FsbBank, rune_kit::TableState, Vec<usize>)>,
+    pub audio: Option<AudioView>,
     pub model: Option<ModelView>,
     pub tabs: Vec<Tab>,
     pub current_tab: usize,
@@ -63,9 +64,7 @@ impl AssetEditor {
         };
         let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
         if name.ends_with(".fsb") {
-            let bank = read_fsb5(&std::fs::read(path)?)?;
-            let order = (0..bank.samples.len()).collect();
-            ed.audio = Some((bank, rune_kit::TableState::new().key("sounds"), order));
+            ed.audio = Some(AudioView::new(read_fsb5(&std::fs::read(path)?)?));
             ed.tabs.push(Tab::Sounds);
             return Ok(ed);
         }
@@ -147,7 +146,7 @@ impl AssetEditor {
             Tab::Text(i) => format!("{}{}", self.texts[i].title, if self.texts[i].dirty() { " •" } else { "" }),
             Tab::Binary(i) => format!("{}{}", self.binaries[i].title, if self.binaries[i].dirty { " •" } else { "" }),
             Tab::Structure => "Structure".into(),
-            Tab::Sounds => "Sounds".into(),
+            Tab::Sounds => format!("Sounds{}", if self.audio.as_ref().is_some_and(|a| a.bank.dirty()) { " •" } else { "" }),
             Tab::Model => "Model".into(),
         }
     }
@@ -158,7 +157,7 @@ impl AssetEditor {
 
     // ------------------------------------------------------------------ save
     pub fn can_save(&self) -> bool {
-        self.package.is_some() || self.db.is_some()
+        self.package.is_some() || self.db.is_some() || self.audio.is_some()
     }
 
     pub fn dirty(&self) -> bool {
@@ -166,6 +165,7 @@ impl AssetEditor {
             || self.texts.iter().any(TextDoc::dirty)
             || self.binaries.iter().any(|b| b.dirty)
             || self.db.as_ref().is_some_and(|d| d.dirty)
+            || self.audio.as_ref().is_some_and(|a| a.bank.dirty())
     }
 
     /// Problems the user should confirm before saving (malformed XML).
@@ -188,6 +188,9 @@ impl AssetEditor {
         }
         if let Some(db) = &mut self.db {
             return db.db.build();
+        }
+        if let Some(a) = &self.audio {
+            return a.bank.to_bytes();
         }
         match &mut self.package {
             Some(pkg) => pkg.cluster.to_checked_bytes(),
@@ -214,6 +217,11 @@ impl AssetEditor {
         }
         if let Some(d) = &mut self.db {
             d.dirty = false;
+        }
+        if let Some(a) = &mut self.audio {
+            for x in &mut a.bank.samples {
+                x.replaced = false;
+            }
         }
     }
 }

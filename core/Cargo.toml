@@ -14,6 +14,11 @@ roxmltree = "0.20"
 tempfile = "3"
 thiserror = "2"
 dunce = "1"
+# FSB5 Vorbis: libvorbis (aoTuV build) to decode and re-encode samples; its stereo setup
+# headers are bit-identical to the ones FMOD keys in the game's banks.
+aotuv_lancer_vorbis_sys = "0.1.6"
+ogg_next_sys = "0.1.5"
+symphonia = { version = "0.5", default-features = false, features = ["wav", "pcm", "ogg", "vorbis", "flac", "mp3", "adpcm"] }
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.52"

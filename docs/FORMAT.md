@@ -241,6 +241,46 @@ SQLite 3 database (teams, players, appearance, modifiers, options, ...). The loo
 
 ## Audio
 
-`*.fsb` files are FMOD FSB5 banks with Vorbis audio (e.g. `UmpireCalls.fsb`:
-578 samples, 48 kHz). Sample headers pack frequency, channels, the data offset (×32)
-and the sample count in a u64.
+`*.fsb` files are FMOD FSB5 banks (version 1, mode 15 = Vorbis), e.g. `UmpireCalls.fsb`:
+578 stereo samples at 48 kHz. Decoding, replacing and writing live in `core/src/assets/fsb.rs`;
+`core/examples/fsbtool.rs` checks every bank (`check`), dumps seek tables (`seek`) and exports WAVs.
+
+```
+0x00  "FSB5", version, sample count, sample-header size, names size, data size, mode
+0x1C  flags (1), 4 zero bytes, 16-byte hash, 8 bytes        (header is 0x3C for version 1)
+...   sample headers: u64 packed + optional chunks
+...   names: u32 offset per sample (from the section start), NUL-terminated strings,
+      zero-padded so the data section starts on a 32-byte boundary
+...   data: one region per sample, each padded to 32 bytes
+...   one trailing 0x00 byte (kept as is)
+```
+
+Packed sample header (u64): bit 0 = chunks follow, bits 1-4 frequency code
+(8 = 44100, 9 = 48000, ...), bits 5-6 channel code (0 = mono, 1 = stereo), bits 7-33
+data offset / 32, bits 34-63 sample count. Each chunk header is a u32: bit 0 = another
+chunk follows, bits 1-24 size, bits 25-31 type (1 channels, 2 frequency, 3 loop, 11 Vorbis).
+
+Vorbis data in a sample's region is a list of raw Vorbis audio packets, each prefixed with a
+u16 length, with no Ogg pages and no header packets. The type-11 chunk is
+`u32 setup key, u32 seek-table bytes, (u32 granule, u32 byte offset)*`. There is one seek
+entry per whole second inside the sound: the last packet whose granule (end position) is
+at or before that second, with the packet's offset in the region.
+
+The setup header is not stored. FMOD finds it in a table built into its runtime by the key.
+The identification and setup headers can be regenerated with libvorbis (stock 1.2.3–1.3.7 and
+the aoTuV build give identical output) for the encoder settings FMOD used:
+
+| key | used by | libvorbis settings |
+|---|---|---|
+| `A4F5A3FC` | every bank except stadiumMusic | stereo, quality 0.7 (32–48 kHz give the same header) |
+| `BE82E3B1` | stadiumMusic.fsb | stereo, quality 0.6 (this key is the CRC-32 of the header) |
+
+For `A4F5A3FC`, the key is not the CRC-32 of the header (that is `A4F666FC`). Other keys are
+looked up by trying the CRC-32 of libvorbis headers at quality -0.1 to 1.0. To replace a
+sound, the new audio is resampled to the original's rate and channel count and encoded at
+the same quality. It reuses the original key, so the game decodes it with a header it
+already has. An unmodified bank is written back byte for byte.
+
+The FMOD event data in `bigfly.fdp.mt` refers to each sound by bank and index and also
+stores its length in milliseconds (e.g. `amb_MotorYard_citybkgrd_02`: 49833 ms). The editor
+does not update that length when a sound is replaced.

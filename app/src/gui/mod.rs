@@ -154,6 +154,7 @@ const WELCOME: &[(&str, &str)] = &[
     ("Textures", "export to PNG/DDS, replace from PNG/TGA/DDS (DXT1/3/5, RGBA8)."),
     ("GUI / Layouts, Fonts, Schemes", "CEGUI XML, edited as text."),
     ("Models", "3D viewer with textures and lightmaps (orbit, pan, zoom)."),
+    ("Audio", "play sounds in the FSB banks, export them to WAV and replace them from WAV/Ogg/FLAC/MP3."),
     ("Levels, Shaders", "inspect structure (editing not supported yet)."),
 ];
 
@@ -248,7 +249,12 @@ const SCENES: &[(&str, fn(&mut State))] = &[
 /// Launch the editor. `rune_args` are passed to Rune (headless flags such as `--snap`).
 pub fn run(game: Option<PathBuf>, rune_args: Vec<String>) {
     let headless = rune_args.iter().any(|a| a.starts_with("--snap") || a.starts_with("--tree") || a.starts_with("--script"));
-    let spec = AppSpec { min_size: Some((900.0, 600.0)), scenes: SCENES, ..AppSpec::new(APP_NAME, (1400.0, 860.0), State::blank, view) };
+    let spec = AppSpec {
+        min_size: Some((900.0, 600.0)),
+        scenes: SCENES,
+        poll: Some(|s: &mut State, _now: f64, tx: &mut Tx| audio_view::poll(s, tx)),
+        ..AppSpec::new(APP_NAME, (1400.0, 860.0), State::blank, view)
+    };
     let mut app = App::new(spec).args(rune_args).on_close_request(close_request).compositor(viewport::ModelCompositor::default());
     for item in actions::menu_items() {
         app = app.menu_item(item);
