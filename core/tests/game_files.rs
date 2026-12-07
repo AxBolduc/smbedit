@@ -156,19 +156,46 @@ fn database_edit() {
 }
 
 #[test]
-fn fsb_listing() {
+fn fsb_banks_round_trip_and_decode() {
     let Some(root) = game_root() else { return };
-    for bank in ["UmpireCalls.fsb", "music.fsb"] {
+    for bank in ["UmpireCalls.fsb", "music.fsb", "stadiumMusic.fsb"] {
         let path = media(&root).join("audio").join(bank);
-        let parsed = read_fsb5(&std::fs::read(&path).unwrap()).unwrap();
+        let blob = std::fs::read(&path).unwrap();
+        let parsed = read_fsb5(&blob).unwrap();
         assert!(!parsed.samples.is_empty());
         let last = parsed.samples.last().unwrap();
-        assert!((last.data_offset + last.data_size) as u64 <= std::fs::metadata(&path).unwrap().len());
-        let offsets: Vec<usize> = parsed.samples.iter().map(|s| s.data_offset).collect();
-        let mut sorted = offsets.clone();
-        sorted.sort();
-        assert_eq!(offsets, sorted, "{bank}");
+        assert!((last.data_offset + last.data_size) as u64 <= blob.len() as u64);
+        assert!(parsed.to_bytes().unwrap() == blob, "{bank}: unmodified bank does not round-trip");
+        // The first and last samples decode to exactly their stated length.
+        for i in [0, parsed.samples.len() - 1] {
+            let pcm = parsed.decode(i).unwrap();
+            assert_eq!(pcm.frames() as u64, parsed.samples[i].num_samples, "{bank} #{i}");
+            assert_eq!(pcm.channels.len(), parsed.samples[i].channels as usize);
+        }
     }
+}
+
+#[test]
+fn fsb_replace_matches_the_original_layout() {
+    let Some(root) = game_root() else { return };
+    let path = media(&root).join("audio").join("stadium_05.fsb");
+    let mut bank = read_fsb5(&std::fs::read(&path).unwrap()).unwrap();
+    let original = bank.samples[0].clone();
+    let pcm = bank.decode(0).unwrap();
+    bank.replace(0, pcm).unwrap();
+    let back = read_fsb5(&bank.to_bytes().unwrap()).unwrap();
+    let s = &back.samples[0];
+    assert_eq!(s.num_samples, original.num_samples);
+    assert_eq!(s.vorbis_key(), original.vorbis_key());
+    // Same number of seek entries, at the same positions (block sizes line up the same way).
+    let entries = |d: &[u8]| d[8..].as_chunks::<8>().0.iter().map(|e| u32::from_le_bytes(e[..4].try_into().unwrap())).collect::<Vec<_>>();
+    let vorbis = |s: &smbedit_core::assets::fsb::FsbSample| s.chunks.iter().find(|c| c.kind == 11).unwrap().data.clone();
+    assert_eq!(entries(&vorbis(s)).len(), entries(&vorbis(&original)).len());
+    // Every other sample is untouched.
+    for i in 1..back.samples.len() {
+        assert_eq!(back.samples[i].data, bank.samples[i].data);
+    }
+    assert_eq!(back.decode(0).unwrap().frames() as u64, original.num_samples);
 }
 
 #[test]

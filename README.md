@@ -31,7 +31,7 @@ Not affiliated with Metalhead Software. **Close the game before saving, and keep
 - **Binary documents**: hex preview, plus export and import.
 - **Structure inspector** for any cluster: header, schema, decoded objects, named references,
   arrays, fixup tables and GPU data, with a hex view.
-- **Sound banks** (FSB5): a sortable sample list.
+- **Sound banks** (FSB5): play sounds, export them to WAV (one, a selection or the whole bank) and replace them from WAV/Ogg/FLAC/MP3 (re-encoded to match the bank).
 - **Backups**: the first save of a file copies the original to `<game>/.smbedit/backups`. You can
   restore one file or all of them from the editor, or from the command line.
 
