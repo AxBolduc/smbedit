@@ -12,6 +12,10 @@ use super::{State, actions};
 
 const HEX_PREVIEW: usize = 16 * 2048;
 
+/// Cap for the editors' internal scroll viewport. rune-kit only scrolls vertically when a height
+/// or max height is set; with a cap this large the viewport shrinks to whatever the tab gives it.
+const FILL_MAX_H: f32 = 1.0e6;
+
 pub const TEXT_FILTER: &[&str] = &["xml", "txt", "layout", "imageset", "font", "scheme", "looknfeel"];
 
 pub struct TextDoc {
@@ -223,7 +227,7 @@ pub fn text_view(t: &TextDoc, i: usize, k: &Kit) -> El {
             Button::new("Import…").variant(ButtonVariant::Outline).on_press_tx(move |s: &mut State, tx: &mut Tx| import_text(s, tx, i)).build(k).key("btn-import-text"),
         );
     }
-    let mut ed = CodeEditor::new(&t.edit).line_numbers(true).wrap(false).read_only(!t.editable).scroll_bar(true).label(t.title.clone());
+    let mut ed = CodeEditor::new(&t.edit).line_numbers(true).wrap(false).read_only(!t.editable).scroll_bar(true).max_height(FILL_MAX_H).label(t.title.clone());
     if xml {
         ed = ed.language("xml");
     }
@@ -239,7 +243,7 @@ pub fn text_view(t: &TextDoc, i: usize, k: &Kit) -> El {
         .min_h(0.0)
         .gap(8.0)
         .child(head)
-        .child(ed.build(k).key(format!("text-editor-{i}")).grow(1.0).min_h(0.0).w_full())
+        .child(ed.build(k).key(format!("text-editor-{i}")).grow(1.0).shrink().min_h(0.0).w_full())
 }
 
 fn export_binary(s: &mut State, tx: &mut Tx, i: usize) {
@@ -282,6 +286,10 @@ fn import_binary(_s: &mut State, tx: &mut Tx, i: usize) {
 }
 
 pub fn binary_view(b: &BinDoc, i: usize, _ed: &AssetEditor, k: &Kit) -> El {
+    binary_view_el(b, i, k)
+}
+
+fn binary_view_el(b: &BinDoc, i: usize, k: &Kit) -> El {
     let mut head = row()
         .key("bin-head")
         .w_full()
@@ -302,5 +310,81 @@ pub fn binary_view(b: &BinDoc, i: usize, _ed: &AssetEditor, k: &Kit) -> El {
         .min_h(0.0)
         .gap(8.0)
         .child(head)
-        .child(CodeView::new(&b.preview).scroll_bar(true).build(k).key(format!("bin-hex-{i}")).grow(1.0).min_h(0.0).w_full())
+        .child(
+            CodeView::new(&b.preview)
+                .scroll_bar(true)
+                .max_height(FILL_MAX_H)
+                .build(k)
+                .key(format!("bin-hex-{i}"))
+                .grow(1.0)
+                .shrink()
+                .min_h(0.0)
+                .w_full(),
+        )
+}
+
+#[cfg(test)]
+mod tests {
+    use rune::{Env, Runtime, TextEdit, col};
+    use rune_kit::Kit;
+    use smbedit_core::assets::documents::DocKind;
+
+    use super::super::State;
+    use super::{BinDoc, TextDoc, binary_view_el, text_view};
+
+    const WIN_H: f32 = 400.0;
+
+    fn long_text() -> String {
+        (0..500).map(|n| format!("<Image Name=\"line{n}\" />\n")).collect()
+    }
+
+    fn long_doc() -> TextDoc {
+        let text = long_text();
+        TextDoc {
+            doc: 0,
+            title: "t".into(),
+            name: "t".into(),
+            kind: DocKind::Xml,
+            edit: TextEdit::new(text.clone()),
+            original: text,
+            crlf: false,
+            // Read-only skips the edit lens, which needs a real open file; the layout is the same.
+            editable: false,
+            find: TextEdit::new(""),
+        }
+    }
+
+    thread_local! {
+        static DOC: TextDoc = long_doc();
+    }
+
+    /// The editor must fit the tab and scroll internally, not grow to its content and get clipped.
+    #[test]
+    fn long_text_scrolls_inside_the_tab() {
+        let mut rt = Runtime::new(
+            State::blank(),
+            |_: &State, _| DOC.with(|t| col().w(600.0).h(WIN_H).child(text_view(t, 0, &Kit::neutral(false)))),
+            (600.0, WIN_H),
+            Env::new(true, 1.0),
+        );
+        rt.frame(0.0);
+        let (r, _) = rt.presented("scroll").expect("editor has a vertical scroll viewport");
+        assert!(r[1] + r[3] <= WIN_H + 0.5, "editor overflows the tab: {r:?}");
+        assert!(r[3] > 100.0, "editor collapsed: {r:?}");
+    }
+
+    #[test]
+    fn long_hex_scrolls_inside_the_tab() {
+        let b = BinDoc { doc: 0, title: "b".into(), name: "b".into(), len: 0, preview: long_text(), editable: false, dirty: false };
+        let mut rt = Runtime::new(
+            b,
+            |b: &BinDoc, _| col().w(600.0).h(WIN_H).child(binary_view_el(b, 0, &Kit::neutral(false))),
+            (600.0, WIN_H),
+            Env::new(true, 1.0),
+        );
+        rt.frame(0.0);
+        let (r, _) = rt.presented("scroll").expect("hex view has a vertical scroll viewport");
+        assert!(r[1] + r[3] <= WIN_H + 0.5, "hex view overflows the tab: {r:?}");
+        assert!(r[3] > 100.0, "hex view collapsed: {r:?}");
+    }
 }
